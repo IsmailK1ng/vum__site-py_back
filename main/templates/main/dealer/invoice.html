@@ -184,7 +184,7 @@
       .invoice-page {
         margin: 0;
         box-shadow: none;
-        padding: 12mm 15mm;
+        padding: 0;
         max-width: none;
         min-height: auto;
       }
@@ -193,9 +193,24 @@
         display: none;
       }
 
+      /* Шапка таблицы повторяется на каждом листе, строки не режутся пополам */
+      thead { display: table-header-group; }
+      tr, td, th { break-inside: avoid; page-break-inside: avoid; }
+      h1 { break-after: avoid; page-break-after: avoid; }
+      /* Итог, сумма прописью и подписи — одним блоком, не разрываются между листами */
+      .invoice-closing { break-inside: avoid; page-break-inside: avoid; }
+
+      /* Поля задаёт @page — тогда КАЖДЫЙ лист получает одинаковые отступы
+         (раньше margin:0 + padding блока: со второго листа текст лип к краю). */
       @page {
         size: A4;
-        margin: 0;
+        margin: 14mm 15mm 16mm;
+        @bottom-right {
+          content: "Стр. " counter(page) " из " counter(pages);
+          font-family: "Times New Roman", serif;
+          font-size: 9pt;
+          color: #666;
+        }
       }
     }
 
@@ -319,6 +334,7 @@
        просто разводим кнопки и добавляем accent на confirm */
     .invoice-print-bar #invoice-confirm-btn { padding: 10px 22px; font-size: 14px; }
   </style>
+  <link rel="stylesheet" href="{% static 'css/doc-pages.css' %}">
 </head>
 
 <body>
@@ -421,7 +437,7 @@
   </div>
 
 
-  <article class="invoice-page">
+  <article class="invoice-page" data-paginate>
 
     <h1 class="invoice-title">
       {% if invoice.is_draft %}
@@ -448,7 +464,7 @@
       </div>
     </section>
 
-    <table class="invoice-items">
+    <table class="invoice-items" data-paginate-table>
       <thead>
         <tr>
           <th>№</th>
@@ -473,6 +489,7 @@
       </tbody>
     </table>
 
+    <div class="invoice-closing">
     <div class="invoice-total">
       <span class="invoice-total__label">Итого:</span>
       <span class="invoice-total__value">{{ totals.amount_formatted }}</span>
@@ -494,6 +511,7 @@
         <span class="invoice-signature__line"></span>
         <span class="invoice-signature__name">/TAXIROVA S. A./</span>
       </div>
+    </div>
     </div>
 
   </article>
@@ -615,6 +633,7 @@
       })();
     </script>
   {% endif %}
+  <script src="{% static 'js/doc-pages.js' %}"></script>
 </body>
 
 </html>

@@ -1,0 +1,50 @@
+/* Листы A4 для счёта и спецификации (раскладывает js/doc-pages.js).
+   .doc-sheet.doc-sheet — двойной класс, чтобы перебить стили .invoice-page/.spec-page. */
+.doc-sheets { padding: 4px 0 24px; }
+
+.doc-sheet.doc-sheet {
+  position: relative;
+  box-sizing: border-box;
+  width: 210mm;
+  height: 297mm;
+  max-width: none;
+  min-height: 0;
+  margin: 16px auto;
+  padding: 14mm 15mm 0;
+  background: #fff;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+  overflow: hidden;
+}
+.doc-sheet__body {
+  height: calc(297mm - 14mm - 16mm);   /* поля: сверху 14 мм, снизу 16 мм (там номер листа) */
+  overflow: hidden;
+}
+.doc-sheet__footer {
+  position: absolute;
+  right: 15mm;
+  bottom: 7mm;
+  font: 9pt "Times New Roman", Times, serif;
+  color: #666;
+}
+
+/* Узкий экран — лист не сжимаем, прокручиваем вбок */
+@media screen and (max-width: 860px) {
+  .doc-sheets { overflow-x: auto; padding: 4px 8px 24px; }
+}
+
+@media print {
+  /* Каждый лист — ровно одна страница без полей принтера (поля уже внутри листа) */
+  @page doc-sheet { size: A4; margin: 0; }
+  .doc-sheets { padding: 0; }
+  /* Кнопки и плашки не печатаются (иначе уходят на отдельный лист перед документом) */
+  .invoice-print-bar, .spec-print-bar, .invoice-success-banner { display: none !important; }
+  .doc-sheet.doc-sheet {
+    page: doc-sheet;
+    margin: 0;
+    box-shadow: none;
+    height: 296.8mm;          /* чуть меньше 297 — иначе от округления бывает пустой лист */
+    break-after: page;
+    page-break-after: always;
+  }
+  .doc-sheet.doc-sheet:last-child { break-after: auto; page-break-after: auto; }
+}

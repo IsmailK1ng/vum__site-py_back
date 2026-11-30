@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+{% load static %}<!DOCTYPE html>
 <html lang="ru">
 
 <head>
@@ -82,10 +82,18 @@
     /* Внешняя рамка таблицы толще — как в образце */
     table.spec-items { border: 2px solid #000; }
 
+    /* Ячейка с подписями внутри таблицы — без рамок, как отдельный блок под таблицей */
+    table.spec-items td.spec-sign-cell {
+      height: auto;
+      padding: 22px 0 0;
+      border-left-style: hidden;
+      border-right-style: hidden;
+      border-bottom-style: hidden;
+    }
+
     .spec-signatures {
       display: flex;
       justify-content: space-around;
-      margin-top: 22px;
       font-weight: 700;
       text-align: center;
     }
@@ -148,14 +156,35 @@
       .spec-page {
         margin: 0;
         box-shadow: none;
-        padding: 15mm 15mm;
+        padding: 0;
         max-width: none;
         min-height: auto;
       }
       .spec-print-bar { display: none; }
-      @page { size: A4; margin: 0; }
+
+      /* Шапка таблицы повторяется на каждом листе, строки не режутся пополам */
+      thead { display: table-header-group; }
+      tr, td, th { break-inside: avoid; page-break-inside: avoid; }
+      h1 { break-after: avoid; page-break-after: avoid; }
+      .spec-subtitle, .spec-place-date, .spec-intro { break-after: avoid; page-break-after: avoid; }
+      /* Подписи не разрываются и не уходят на лист отдельно от таблицы без строки «Итого» */
+      tbody.spec-tail { break-inside: avoid; page-break-inside: avoid; }
+
+      /* Поля задаёт @page — тогда КАЖДЫЙ лист получает одинаковые отступы
+         (раньше margin:0 + padding блока: со второго листа текст лип к краю). */
+      @page {
+        size: A4;
+        margin: 14mm 15mm 16mm;
+        @bottom-right {
+          content: "Стр. " counter(page) " из " counter(pages);
+          font-family: "Times New Roman", serif;
+          font-size: 9pt;
+          color: #666;
+        }
+      }
     }
   </style>
+  <link rel="stylesheet" href="{% static 'css/doc-pages.css' %}">
 </head>
 
 <body>
@@ -170,7 +199,7 @@
     </div>
   </div>
 
-  <article class="spec-page">
+  <article class="spec-page" data-paginate>
 
     <h1 class="spec-title">СПЕЦИФИКАЦИЯ №{{ spec.number }}</h1>
     <p class="spec-subtitle">
@@ -187,7 +216,7 @@
       именуемое «Покупатель», составили настоящую спецификацию о нижеследующем.
     </p>
 
-    <table class="spec-items">
+    <table class="spec-items" data-paginate-table>
       <thead>
         <tr>
           <th>№</th>
@@ -211,6 +240,9 @@
           <td class="money">{{ item.sum }}</td>
         </tr>
         {% endfor %}
+      </tbody>
+      {# «Итого» и подписи — одним неразрывным блоком: при печати переходят на лист вместе #}
+      <tbody class="spec-tail" data-paginate-tail>
         <tr>
           <td></td>
           <td>Итого:</td>
@@ -220,16 +252,20 @@
           <td></td>
           <td class="money">{{ total_amount }}</td>
         </tr>
+        <tr>
+          <td colspan="7" class="spec-sign-cell">
+            <div class="spec-signatures">
+              <div>Продавец:<br>ООО «VAN UNIVERSAL MOTORS»</div>
+              <div>Покупатель:<br>{{ spec.buyer_name }}</div>
+            </div>
+          </td>
+        </tr>
       </tbody>
     </table>
 
-    <div class="spec-signatures">
-      <div>Продавец:<br>ООО «VAN UNIVERSAL MOTORS»</div>
-      <div>Покупатель:<br>{{ spec.buyer_name }}</div>
-    </div>
-
   </article>
 
+  <script src="{% static 'js/doc-pages.js' %}"></script>
 </body>
 
 </html>
