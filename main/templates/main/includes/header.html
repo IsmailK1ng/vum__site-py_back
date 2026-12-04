@@ -1,9 +1,10 @@
 {% load static seo_tags %}
+    <link rel="stylesheet" href="{% static 'css/snow.css' %}">
     <nav id="header" class="mxd-nav__wrap" data-lenis-prevent="">
         <!-- Логотип -->
         <div class="mxd-header__logo loading__fade">
             <a href="{% url 'home' %}" class="mxd-logo">
-                <img src="{% static 'images/LOGO-VUM.png' %}" class="mxd-logo__image" alt="FAW Logo" width="100" height="34">
+                <img src="{% static 'images/LOGO-VUM-snow.png' %}" class="mxd-logo__image" alt="FAW Logo" width="100" height="50">
             </a>
         </div>
 
@@ -155,6 +156,7 @@
             </div>
         </div>
     </nav>
+    <script defer src="{% static 'js/snow.js' %}"></script>
 
     <script>
     // Переключение языка через fetch + replace вместо обычного submit:

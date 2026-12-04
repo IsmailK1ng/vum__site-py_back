@@ -16,7 +16,7 @@ from django.core.paginator import Paginator
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.db.models import Count, Q, Avg, F
 from django.db.models.functions import TruncHour, TruncDate
-from django.http import HttpResponseRedirect, HttpResponseForbidden, JsonResponse
+from django.http import HttpResponse, HttpResponseRedirect, HttpResponseForbidden, JsonResponse
 from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse
 from django.utils import translation, timezone
@@ -1535,6 +1535,49 @@ def staff_parts_list(request):
         'parts': items_ctx,
         'search_query': q,
     })
+
+
+@never_cache
+@service_required
+def staff_parts_export(request):
+    """Скачать весь список запчастей в Excel: код, наименование, количество, в продаже."""
+    from io import BytesIO
+
+    import openpyxl
+    from openpyxl.styles import Alignment, Font, PatternFill
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = 'Запчасти'
+    headers = ['№', 'Код детали', 'Наименование', 'Количество', 'В продаже']
+    ws.append(headers)
+    for cell in ws[1]:
+        cell.font = Font(bold=True, color='FFFFFF')
+        cell.fill = PatternFill('solid', fgColor='1F3A5F')
+        cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+
+    parts = SparePart.objects.order_by('part_number').values_list('part_number', 'name_ru', 'name', 'quantity', 'is_active')
+    for i, (part_number, name_ru, name, quantity, is_active) in enumerate(parts.iterator(), start=1):
+        ws.append([i, part_number, name_ru or name, quantity, 'да' if is_active else 'нет'])
+
+    for col, width in zip('ABCDE', (7, 26, 60, 13, 12)):
+        ws.column_dimensions[col].width = width
+    for row in ws.iter_rows(min_row=2, min_col=4, max_col=5):
+        for cell in row:
+            cell.alignment = Alignment(horizontal='center')
+    ws.freeze_panes = 'A2'                    # шапка не уезжает при прокрутке
+    ws.auto_filter.ref = ws.dimensions        # фильтры в шапке
+
+    buf = BytesIO()
+    wb.save(buf)
+    filename = f'zapchasti_{timezone.localdate():%Y-%m-%d}.xlsx'
+    response = HttpResponse(
+        buf.getvalue(),
+        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    )
+    response['Content-Disposition'] = f'attachment; filename="{filename}"'
+    logger.info('Spare parts exported by %s', request.dealer_profile.user.username)
+    return response
 
 
 @never_cache

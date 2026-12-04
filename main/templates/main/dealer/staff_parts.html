@@ -28,6 +28,10 @@
     .staff-role-badge { font-size: 10px; color: #fff; background: #1f3a5f; padding: 2px 8px; border-radius: 8px; margin-left: 8px; text-transform: uppercase; font-weight: 700; }
 
     .dealer-main { max-width: 1280px; margin: 0 auto; padding: 24px 28px 64px; }
+    .page-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+    .page-head .page-title { margin: 0; }
+    .export-btn { display: inline-flex; align-items: center; gap: 6px; padding: 10px 16px; background: #2c9f4e; color: #fff; border-radius: 8px; font-size: 13px; font-weight: 600; text-decoration: none; }
+    .export-btn:hover { background: #238a42; color: #fff; }
     .page-title { margin: 0 0 20px; font-size: 24px; font-weight: 700; color: #0f1419; }
 
     .filters { background: #fff; border: 1px solid #e3e8ef; border-radius: 12px; padding: 14px; margin-bottom: 24px; display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; }
@@ -102,7 +106,10 @@
   </header>
 
   <main class="dealer-main">
-    <h1 class="page-title">Запчасти на складе</h1>
+    <div class="page-head">
+      <h1 class="page-title">Запчасти на складе</h1>
+      <a href="{% url 'staff_parts_export' %}" class="export-btn" title="Код детали, наименование и количество — все запчасти">⬇ Скачать список (Excel)</a>
+    </div>
 
     <form class="filters" method="get" action="">
       <input

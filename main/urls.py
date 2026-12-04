@@ -44,6 +44,7 @@ urlpatterns = [
     path('staff/orders/<int:invoice_id>/status/', views.staff_change_status, name='staff_change_status'),
     path('staff/orders/<int:invoice_id>/items/', views.staff_order_update_items, name='staff_order_update_items'),
     path('staff/parts/', views.staff_parts_list, name='staff_parts_list'),
+    path('staff/parts/export/', views.staff_parts_export, name='staff_parts_export'),
     path('staff/contracts/', views.staff_contracts, name='staff_contracts'),
     path('staff/contracts/<int:dealer_id>/new/', views.staff_contract_new, name='staff_contract_new'),
     path('staff/parts/<int:part_id>/quantity/', views.staff_part_update_quantity, name='staff_part_update_quantity'),

@@ -461,6 +461,25 @@ class PagesRenderTests(ShopTestBase):
 
 class StaffStockTests(ShopTestBase):
 
+    def test_parts_export_xlsx(self):
+        from io import BytesIO
+        import openpyxl
+        SparePart.objects.create(part_number='A-000', name='Скрытая', name_ru='Скрытая',
+                                 type=self.ptype, quantity=0, price=0, is_active=False)
+        self.login_as(self.service)
+        resp = self.client.get(reverse('staff_parts_export'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn('attachment;', resp['Content-Disposition'])
+        ws = openpyxl.load_workbook(BytesIO(resp.content)).active
+        rows = list(ws.iter_rows(values_only=True))
+        self.assertEqual(rows[0], ('№', 'Код детали', 'Наименование', 'Количество', 'В продаже'))
+        self.assertEqual(rows[1:], [(1, 'A-000', 'Скрытая', 0, 'нет'), (2, 'F-001', 'Фильтр масляный', 10, 'да')])
+
+    def test_parts_export_only_service(self):
+        for who in (self.dealer, self.accountant):
+            self.login_as(who)
+            self.assertEqual(self.client.get(reverse('staff_parts_export')).status_code, 302)
+
     def test_staff_quantity_update_is_logged(self):
         self.login_as(self.service)
         resp = self.client.post(
