@@ -1,0 +1,37 @@
+{% extends "admin/base_site.html" %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">Главная</a>
+  &rsaquo; <a href="{% url 'admin:main_sparepart_changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a>
+  &rsaquo; Выставить все на продажу
+</div>
+{% endblock %}
+
+{% block content %}
+<form method="post" class="card" style="max-width:720px; padding:18px;">
+  {% csrf_token %}
+  <p>Сняты с продажи: с ценой — <b>{{ priced }}</b>, без цены (0) — <b>{{ free }}</b>.</p>
+
+  {% if free %}
+    <div class="alert alert-warning">
+      Запчасть с ценой 0 дилер увидит в магазине и сможет заказать <b>бесплатно</b>.
+      Сначала лучше проставить цены.
+    </div>
+  {% endif %}
+
+  <div>
+    {% if priced %}
+      <button type="submit" name="mode" value="priced" class="btn btn-primary">Выставить с ценой ({{ priced }})</button>
+    {% endif %}
+    {% if free %}
+      <button type="submit" name="mode" value="all" class="btn btn-danger"
+              onclick="return confirm('Выставить на продажу и запчасти без цены? Дилеры смогут заказать их за 0 сум.');">
+        Выставить все, включая без цены
+      </button>
+    {% endif %}
+    {% if not priced and not free %}<p>Все запчасти уже в продаже.</p>{% endif %}
+    <a href="{% url 'admin:main_sparepart_changelist' %}" class="btn btn-default">Отмена</a>
+  </div>
+</form>
+{% endblock %}

@@ -40,6 +40,9 @@ class Command(BaseCommand):
         # create_bot_and_dispatcher теперь async — await обязателен
         bot, dp = await create_bot_and_dispatcher()
 
+        from main.services.telegram.handlers.miniapp import setup_menu_button
+        await setup_menu_button(bot)
+
         loop = asyncio.get_event_loop()
         for sig in (signal.SIGTERM, signal.SIGINT):
             try:

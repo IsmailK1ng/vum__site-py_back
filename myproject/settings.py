@@ -85,6 +85,7 @@ JAZZMIN_SETTINGS = {
     "site_header": "FAW Admin",
     "site_brand": "VUM",
     "site_logo": "images/logo-vum.png",
+    "site_icon": "admin-app/icon-192.png",
     "welcome_sign": "Добро пожаловать в админку VUM",
     "search_model": ["auth.User"],
     "copyright": "VUM",

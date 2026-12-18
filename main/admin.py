@@ -19,6 +19,7 @@ from django.shortcuts import render, redirect
 from django.urls import path
 from django.core.exceptions import PermissionDenied
 from main.utils.java_parts import parse_java_parts
+from main.utils.js_stock import code_key, parse_js_stock, same_name, split_code_variants
 from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.utils.html import format_html
@@ -1335,7 +1336,159 @@ class SparePartAdmin(TabbedTranslationAdmin):
                 self.admin_site.admin_view(self.import_java_view),
                 name='main_sparepart_import_java',
             ),
+            path(
+                'import-stock/',
+                self.admin_site.admin_view(self.import_stock_view),
+                name='main_sparepart_import_stock',
+            ),
+            path(
+                'publish-all/',
+                self.admin_site.admin_view(self.publish_all_view),
+                name='main_sparepart_publish_all',
+            ),
         ] + super().get_urls()
+
+    # ---------- Импорт остатков из JS-файла склада ----------
+    STOCK_IMPORT_MAX_BYTES = 2 * 1024 * 1024
+
+    def import_stock_view(self, request):
+        """Файл остатков → «Количество на складе» у запчастей с тем же артикулом.
+
+        Значение из файла ЗАМЕНЯЕТ остаток (повторная загрузка ничего не удваивает).
+        Новые запчасти не создаются; цена, название и «В продаже» не трогаются.
+        """
+        if not self.has_change_permission(request):
+            raise PermissionDenied
+
+        context = {
+            **self.admin_site.each_context(request),
+            'opts': self.model._meta,
+            'title': 'Импорт остатков',
+        }
+        if request.method == 'POST':
+            upload = request.FILES.get('stock_file')
+            if not upload:
+                context['error'] = 'Выберите файл .js.'
+            elif upload.size > self.STOCK_IMPORT_MAX_BYTES:
+                context['error'] = 'Файл больше 2 МБ — это точно файл остатков?'
+            else:
+                try:
+                    meta, rows, bad = parse_js_stock(upload.read().decode('utf-8-sig'))
+                except ValueError:      # в т.ч. не UTF-8 и битый JSON
+                    meta, rows, bad = {}, [], []
+                if rows:
+                    context['result'] = self._apply_stock(request, meta, rows, bad)
+                else:
+                    context['error'] = ('В файле не найден список остатков вида '
+                                        'export const items = [{"code": "…", "qty": 1}].')
+        return render(request, 'admin/main/sparepart/import_stock.html', context)
+
+    def _apply_stock(self, request, meta, rows, bad):
+        totals, repeats, names = {}, {}, {}
+        for code, qty, name in rows:    # один артикул несколькими строками — складываем
+            names.setdefault(code, name)
+            if code in totals:
+                repeats.setdefault(code, [totals[code]]).append(qty)
+            totals[code] = totals.get(code, 0) + qty
+
+        comment = f'Импорт остатков на {meta.get("date") or "дату из файла"}'[:255]
+        changed, same, missing, similar = [], [], [], []
+
+        with transaction.atomic():
+            parts = list(SparePart.objects.select_for_update().only('id', 'part_number', 'name', 'name_ru', 'quantity'))
+            exact = {p.part_number: p for p in parts}
+            loose = {}
+            for p in parts:
+                loose.setdefault(code_key(p.part_number), []).append(p)
+
+            targets = {}                # id запчасти → [запчасть, количество]
+            for code, qty in totals.items():
+                part = exact.get(code)
+                if part is None:
+                    part = self._find_similar_part(code, names[code], parts, loose, totals)
+                    if part is None:
+                        missing.append(f'{code} — {qty} шт')
+                        continue
+                    similar.append(f'в файле «{code}» → в базе «{part.part_number}»')
+                targets.setdefault(part.id, [part, 0])[1] += qty
+
+            for part, qty in targets.values():
+                if part.quantity == qty:
+                    same.append(part.part_number)
+                    continue
+                # update(), а не save(): меняется только остаток
+                SparePart.objects.filter(pk=part.pk).update(quantity=qty)
+                record_stock_change(
+                    part.pk, qty - part.quantity, qty, StockMovement.REASON_ADMIN,
+                    changed_by=request.user.username, comment=comment,
+                )
+                changed.append(f'{part.part_number}: {part.quantity} → {qty}')
+
+            absent = len(parts) - len(targets)
+
+        if changed:
+            logger.info('Spare parts stock imported by %s: changed=%d', request.user.username, len(changed))
+        return {
+            'date': meta.get('date'),
+            'warehouse': meta.get('warehouse'),
+            'total': len(rows),
+            'changed': changed,
+            'same': same,
+            'missing': missing,
+            'similar': similar,
+            'repeats': [f'{c}: {" + ".join(map(str, q))} = {totals[c]}' for c, q in repeats.items()],
+            'bad': bad,
+            'absent': absent,
+        }
+
+    @staticmethod
+    def _find_similar_part(code, name, parts, loose, totals):
+        """Та же деталь под чуть другим артикулом. Берём, только если кандидат один
+        и его артикул сам в файле не указан."""
+        def only_one(found):
+            found = [p for p in found if p.part_number not in totals]
+            return found[0] if len(found) == 1 else None
+
+        for variant in [code, *split_code_variants(code, name)]:
+            part = only_one(loose.get(code_key(variant), []))
+            if part:
+                return part
+        if len(code) < 5:
+            return None
+        # в базе артикул длиннее (не выгрузился хвост вроде «/A») — тогда обязано совпасть название
+        key = code_key(code)
+        return only_one([
+            p for p in parts
+            if code_key(p.part_number).startswith(key) and same_name(name, p.name_ru or p.name)
+        ])
+
+    # ---------- Выставить всё в продажу ----------
+    def publish_all_view(self, request):
+        """Страница подтверждения и само включение «В продаже» у всех снятых запчастей.
+
+        Запчасть с ценой 0 дилер смог бы заказать бесплатно, поэтому такие
+        включаются только отдельной, явной кнопкой.
+        """
+        if not self.has_change_permission(request):
+            raise PermissionDenied
+
+        hidden = SparePart.objects.filter(is_active=False)
+        if request.method == 'POST':
+            include_free = request.POST.get('mode') == 'all'
+            target = hidden if include_free else hidden.filter(price__gt=0)
+            count = target.update(is_active=True, updated_at=timezone.now())
+            logger.info('Spare parts published by %s: %d (include zero price: %s)',
+                        request.user.username, count, include_free)
+            messages.success(request, f'Выставлено на продажу: {count}.')
+            return redirect('admin:main_sparepart_changelist')
+
+        return render(request, 'admin/main/sparepart/publish_all.html', {
+            **self.admin_site.each_context(request),
+            'opts': self.model._meta,
+            'title': 'Выставить все запчасти на продажу',
+            'priced': hidden.filter(price__gt=0).count(),
+            'free': hidden.filter(price__lte=0).count(),
+        })
 
     def import_java_view(self, request):
         """Загрузка SpareParts.java → новые запчасти (код + наименование).
@@ -2485,7 +2638,7 @@ class BotConfigAdmin(admin.ModelAdmin):
     fieldsets = (
         ('Основные настройки', {'fields': ('bot_token', 'bot_username', 'is_active')}),
         ('Уведомления', {'fields': ('notify_chat_id', 'notify_chat_id_2')}),
-        ('Сайт и режим работы', {'fields': ('site_url', 'use_webhook', 'webhook_url')}),
+        ('Сайт и режим работы', {'fields': ('site_url', 'miniapp_url', 'use_webhook', 'webhook_url')}),
         ('Рабочие часы', {'fields': ('work_hours_start', 'work_hours_end')}),
         ('Файлы', {'fields': ('catalog_file',)}),
         ('Служебное', {'fields': ('updated_at',), 'classes': ('collapse',)}),

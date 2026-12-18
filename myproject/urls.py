@@ -11,6 +11,7 @@ from django.utils import translation
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from kg.views import kg_stats_dashboard
 from main.views import privacy_policy_mobile
+from main.views_miniapp import miniapp_page
 from main.views_sitemap import sitemap_index, sitemap_uz, sitemap_ru, sitemap_en
 
 admin.site.site_header = "FAW Admin"
@@ -54,6 +55,8 @@ urlpatterns = [
     # Политика конфиденциальности мобильного приложения VUM ERP
     # (standalone-страница со своим переключателем языков, вне i18n_patterns)
     path('privacy-policy/mobile/', privacy_policy_mobile, name='privacy_policy_mobile'),
+    # Telegram Mini App бота (вне i18n_patterns: язык берётся из профиля пользователя)
+    path('miniapp/', miniapp_page, name='miniapp'),
     # Встроенный Django view: меняет язык, ставит cookie, корректно переписывает URL
     # на новый языковой префикс (через translate_url) и редиректит на 'next'.
     path('set-language/', set_language, name='set_language'),
@@ -61,6 +64,7 @@ urlpatterns = [
 
     # ========== API БЕЗ ЯЗЫКА ==========
     path('api/kg/', include('kg.api_urls')),
+    path('api/miniapp/', include('main.miniapp_urls')),
     path('api/', include('main.api_urls')),
     path('api/schema/', SpectacularAPIView.as_view(), name='schema'),
     path('api/docs/', SpectacularSwaggerView.as_view(url_name='schema'), name='swagger-ui'),

@@ -8,5 +8,17 @@
       </a>
     </li>
   {% endif %}
+  {% if perms.main.change_sparepart %}
+    <li>
+      <a href="{% url 'admin:main_sparepart_import_stock' %}" class="btn btn-sm btn-default">
+        📦 Импорт остатков
+      </a>
+    </li>
+    <li>
+      <a href="{% url 'admin:main_sparepart_publish_all' %}" class="btn btn-sm btn-default">
+        🛒 Выставить все на продажу
+      </a>
+    </li>
+  {% endif %}
   {{ block.super }}
 {% endblock %}

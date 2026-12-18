@@ -1,0 +1,10 @@
+{% extends "registration/base.html" %}
+{% load static %}
+
+{% comment %}Значок админки, установленной как приложение (Chrome, телефон). Без квадратной иконки там буква «А».{% endcomment %}
+{% block extrahead %}
+{{ block.super }}
+<link rel="manifest" href="{% static 'admin-app/manifest.json' %}">
+<link rel="apple-touch-icon" href="{% static 'admin-app/icon-180.png' %}">
+<meta name="theme-color" content="#1d47b3">
+{% endblock %}

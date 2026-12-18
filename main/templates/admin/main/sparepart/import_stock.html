@@ -1,0 +1,71 @@
+{% extends "admin/base_site.html" %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">Главная</a>
+  &rsaquo; <a href="{% url 'admin:main_sparepart_changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a>
+  &rsaquo; Импорт остатков
+</div>
+{% endblock %}
+
+{% block content %}
+<style>
+  .stock-import { max-width: 860px; }
+  .stock-import .card { padding: 18px; }
+  .stock-import summary { cursor: pointer; font-weight: 600; margin-top: 10px; }
+  .stock-import ul { max-height: 320px; overflow: auto; margin: 6px 0 0; padding-left: 20px; font-family: monospace; font-size: 12px; }
+</style>
+
+<div class="stock-import">
+  <p>
+    Загрузите файл остатков <code>.js</code>. Запчасти ищутся по артикулу, и у найденных
+    «Количество на складе» <b>заменяется</b> значением из файла. Цена, название, фото и «В продаже»
+    не меняются, новые запчасти не создаются. Изменения пишутся в журнал склада.
+  </p>
+
+  {% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+
+  {% if result %}
+    <div class="card">
+      <p><b>{{ result.warehouse|default:"Склад не указан" }}</b>{% if result.date %}, остатки на {{ result.date }}{% endif %}</p>
+      <p>
+        Строк в файле: <b>{{ result.total }}</b> ·
+        изменён остаток: <b>{{ result.changed|length }}</b> ·
+        без изменений: <b>{{ result.same|length }}</b> ·
+        не найдено в базе: <b>{{ result.missing|length }}</b>
+      </p>
+      <p>Запчастей в базе, которых нет в файле: <b>{{ result.absent }}</b> (их остаток не трогали).</p>
+
+      {% if result.changed %}
+        <details><summary>Изменены ({{ result.changed|length }})</summary>
+          <ul>{% for x in result.changed %}<li>{{ x }}</li>{% endfor %}</ul></details>
+      {% endif %}
+      {% if result.missing %}
+        <details open><summary>Не найдены в базе — проверьте артикулы ({{ result.missing|length }})</summary>
+          <ul>{% for x in result.missing %}<li>{{ x }}</li>{% endfor %}</ul></details>
+      {% endif %}
+      {% if result.similar %}
+        <details open><summary>Артикул записан чуть иначе, но это та же деталь ({{ result.similar|length }})</summary>
+          <ul>{% for x in result.similar %}<li>{{ x }}</li>{% endfor %}</ul></details>
+      {% endif %}
+      {% if result.repeats %}
+        <details><summary>Артикул в файле несколько раз — количества сложены ({{ result.repeats|length }})</summary>
+          <ul>{% for x in result.repeats %}<li>{{ x }}</li>{% endfor %}</ul></details>
+      {% endif %}
+      {% if result.bad %}
+        <details open><summary>Строки с ошибками — пропущены ({{ result.bad|length }})</summary>
+          <ul>{% for x in result.bad %}<li>{{ x }}</li>{% endfor %}</ul></details>
+      {% endif %}
+    </div>
+  {% endif %}
+
+  <form method="post" enctype="multipart/form-data" class="card">
+    {% csrf_token %}
+    <p><input type="file" name="stock_file" accept=".js" required></p>
+    <div>
+      <button type="submit" class="btn btn-primary">📦 Обновить остатки</button>
+      <a href="{% url 'admin:main_sparepart_changelist' %}" class="btn btn-default">Назад к списку</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

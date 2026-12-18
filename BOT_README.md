@@ -186,7 +186,36 @@ sudo systemctl restart gunicorn
 | profile.py | Профиль, избранное, отмена тест-драйва |
 | news.py | Новости и акции с навигацией |
 | contacts.py | Контакты компании |
+| miniapp.py | Кнопка мини-аппа, /app, приём номера из мини-аппа |
 | common.py | Fallback, смена языка из любого состояния |
+
+---
+
+## Мини-апп
+
+Приложение внутри Telegram: каталог, лизинг, тест-драйв, дилеры, заявки, партнёрство, новости, профиль.
+Страница — `https://faw.uz/miniapp/`, API — `/api/miniapp/…`. Отдельного процесса нет, работает в том же gunicorn.
+
+### Как включить на сервере
+
+1. Установить зависимости, применить миграции, собрать статику:
+   ```bash
+   pip install -r requirements.txt
+   python manage.py migrate
+   python manage.py collectstatic --noinput
+   ```
+2. Admin → Бот → Конфигурация → «URL мини-аппа» = `https://faw.uz/miniapp/` (только https)
+3. Перезапустить gunicorn и `faw_bot`. Кнопка появится у поля ввода и после `/start`
+4. nginx:
+   - `client_max_body_size 12m;` — в форме партнёрства файл до 10 МБ
+   - не отдавать `X-Frame-Options` для `/miniapp/`, иначе не откроется в web.telegram.org
+5. Проверить, что gunicorn может писать в `media/` — в `media/miniapp/` создаются уменьшенные фото
+6. Открыть приложение с телефона и отправить одну тестовую заявку
+
+Выключить — очистить «URL мини-аппа» и перезапустить `faw_bot`.
+
+Код: `main/views_miniapp.py`, `main/services/miniapp/`, `main/static/miniapp/`.
+Тесты: `python manage.py test main.tests.test_miniapp`
 
 ---
 
