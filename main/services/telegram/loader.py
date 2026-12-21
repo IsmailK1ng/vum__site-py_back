@@ -61,12 +61,11 @@ def _register_handlers(dp: Dispatcher) -> None:
     from main.services.telegram.handlers import (
         start, catalog, dealers, test_drive,
         lead, faq, profile, news, leasing, contacts, partner, common,
-        group_membership, miniapp,
+        group_membership,
     )
 
     dp.include_router(group_membership.router)
     dp.include_router(start.router)
-    dp.include_router(miniapp.router)
     dp.include_router(catalog.router)
     dp.include_router(dealers.router)
     dp.include_router(test_drive.router)

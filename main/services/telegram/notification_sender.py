@@ -1,6 +1,5 @@
 import json
 import logging
-from html import escape
 
 import pytz
 import requests
@@ -53,8 +52,7 @@ class TelegramNotificationSender:
             logger.error('Telegram timeout lead#%s', contact_form.id)
 
         except requests.exceptions.RequestException as exc:
-            # Текст исключения содержит URL с токеном бота — в лог только тип.
-            logger.error('Telegram request error lead#%s: %s', contact_form.id, type(exc).__name__)
+            logger.error('Telegram request error lead#%s: %s', contact_form.id, exc)
 
         except Exception as exc:
             logger.error(
@@ -70,18 +68,18 @@ class TelegramNotificationSender:
             header = f'Новая заявка FAW.UZ #{contact_form.id}\n'
 
         message  = header
-        message += f'\nКлиент: {escape(contact_form.name)}'
-        message += f'\nТелефон: {escape(contact_form.phone)}'
-        message += f'\nРегион: {escape(contact_form.get_region_display())}'
+        message += f'\nКлиент: {contact_form.name}'
+        message += f'\nТелефон: {contact_form.phone}'
+        message += f'\nРегион: {contact_form.get_region_display()}'
 
         if contact_form.product:
-            message += f'\nМодель: {escape(contact_form.product)}'
+            message += f'\nМодель: {contact_form.product}'
 
         if contact_form.message:
             msg = contact_form.message.strip()
             if len(msg) > 500:
                 msg = msg[:497] + '...'
-            message += f'\n\nСообщение:\n{escape(msg)}'
+            message += f'\n\nСообщение:\n{msg}'
 
         message += '\n\nИсточник:'
 
@@ -96,7 +94,7 @@ class TelegramNotificationSender:
                 referer = referer.split('?')[0]
             if len(referer) > 80:
                 referer = referer[:77] + '...'
-            message += f'\nReferer: {escape(referer)}'
+            message += f'\nReferer: {referer}'
 
         if contact_form.utm_data:
             try:
@@ -106,7 +104,7 @@ class TelegramNotificationSender:
                     if utm.get(k)
                 ]
                 if parts:
-                    message += f"\nUTM: {escape(' / '.join(map(str, parts)))}"
+                    message += f"\nUTM: {' / '.join(parts)}"
             except Exception:
                 pass
 
@@ -116,13 +114,13 @@ class TelegramNotificationSender:
             uid = contact_form.visitor_uid
             if len(uid) > 20:
                 uid = uid[:20] + '...'
-            message += f'\nVisitor UID: {escape(uid)}'
+            message += f'\nVisitor UID: {uid}'
 
         if contact_form.amocrm_status == 'failed' and contact_form.amocrm_error:
             error = contact_form.amocrm_error.strip()
             if len(error) > 200:
                 error = error[:197] + '...'
-            message += f'\n\nОшибка amoCRM: {escape(error)}'
+            message += f'\n\nОшибка amoCRM: {error}'
 
         tz = pytz.timezone(settings.TIME_ZONE)
         created_local = contact_form.created_at.astimezone(tz)

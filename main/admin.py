@@ -2638,7 +2638,7 @@ class BotConfigAdmin(admin.ModelAdmin):
     fieldsets = (
         ('Основные настройки', {'fields': ('bot_token', 'bot_username', 'is_active')}),
         ('Уведомления', {'fields': ('notify_chat_id', 'notify_chat_id_2')}),
-        ('Сайт и режим работы', {'fields': ('site_url', 'miniapp_url', 'use_webhook', 'webhook_url')}),
+        ('Сайт и режим работы', {'fields': ('site_url', 'use_webhook', 'webhook_url')}),
         ('Рабочие часы', {'fields': ('work_hours_start', 'work_hours_end')}),
         ('Файлы', {'fields': ('catalog_file',)}),
         ('Служебное', {'fields': ('updated_at',), 'classes': ('collapse',)}),

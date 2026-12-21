@@ -212,18 +212,96 @@ _ALLOWED_MIME = {
 
 @sync_to_async
 def _save_application(data: dict) -> bool:
-    from main.services.telegram.bot_service import BotService
-    return BotService.create_partner_application(data) is not None
+    try:
+        from main.models import PartnerApplication
+        PartnerApplication.objects.create(
+            full_name=data.get('full_name', ''),
+            company=data.get('company', ''),
+            contact=data.get('contact', ''),
+            offer_type=data.get('offer_type', 'other'),
+            telegram_id=data.get('telegram_id'),
+            status='new',
+        )
+        return True
+    except Exception as exc:
+        logger.error('PartnerApplication save error: %s', exc, exc_info=True)
+        return False
 
 
 @sync_to_async
 def _save_application_with_file(data: dict, file_bytes: bytes, filename: str) -> bool:
     """Сохраняет заявку с файлом КП."""
-    from django.core.files.base import ContentFile
-    from main.services.telegram.bot_service import BotService
-    return BotService.create_partner_application(
-        data, ContentFile(file_bytes, name=filename),
-    ) is not None
+    try:
+        import io
+        from django.core.files.base import ContentFile
+        from main.models import PartnerApplication
+
+        app = PartnerApplication(
+            full_name=data.get('full_name', ''),
+            company=data.get('company', ''),
+            contact=data.get('contact', ''),
+            offer_type=data.get('offer_type', 'other'),
+            telegram_id=data.get('telegram_id'),
+            status='new',
+        )
+        app.proposal_file.save(filename, ContentFile(file_bytes), save=True)
+        return True
+    except Exception as exc:
+        logger.error('PartnerApplication save_with_file error: %s', exc, exc_info=True)
+        return False
+
+
+@sync_to_async
+def _send_notify(data: dict, offer_type_display: str) -> None:
+    """Уведомление в notify_chat_id — через _fire_and_forget не идёт, отдельный поток."""
+    import threading
+    from django.db import connection
+
+    def _run():
+        try:
+            from main.services.telegram.bot_service import BotService
+            config = BotService.get_config()
+            if not config or not config.notify_chat_id:
+                return
+
+            import asyncio
+            from aiogram import Bot
+            from aiogram.client.default import DefaultBotProperties
+            from aiogram.enums import ParseMode
+
+            file_info = 'есть' if data.get('has_file') else 'нет'
+            text = (
+                f"🤝 <b>Новое партнёрское предложение</b>\n\n"
+                f"Тип: <b>{offer_type_display}</b>\n"
+                f"ФИО: <b>{data.get('full_name', '—')}</b>\n"
+                f"Компания: <b>{data.get('company', '—')}</b>\n"
+                f"Контакт: <b>{data.get('contact', '—')}</b>\n"
+                f"Файл КП: <b>{file_info}</b>\n\n"
+                f"<a href='/admin/main/partnerapplication/'>Открыть в Admin</a>"
+            )
+
+            async def _send():
+                bot = Bot(
+                    token=config.bot_token,
+                    default=DefaultBotProperties(parse_mode=ParseMode.HTML),
+                )
+                try:
+                    await bot.send_message(
+                        chat_id=config.notify_chat_id,
+                        text=text,
+                        disable_web_page_preview=True,
+                    )
+                finally:
+                    await bot.session.close()
+
+            asyncio.run(_send())
+        except Exception as exc:
+            logger.error('partner notify failed: %s', exc)
+        finally:
+            connection.close()
+
+    threading.Thread(target=_run, daemon=True).start()
+
 
 
 def _build_type_keyboard(lang: str) -> ReplyKeyboardMarkup:
@@ -267,6 +345,13 @@ def _get_offer_key(label: str, lang: str) -> str | None:
         if lbl == label:
             return key
     return None
+
+
+def _get_offer_label(key: str, lang: str) -> str:
+    for k, lbl in _OFFER_TYPES.get(lang, _OFFER_TYPES['ru']):
+        if k == key:
+            return lbl
+    return key
 
 
 
@@ -534,6 +619,8 @@ async def handle_partner_confirm(message: Message, state: FSMContext):
     main_menu = await get_main_menu_keyboard(lang)
 
     if ok:
+        offer_label = _get_offer_label(data.get('offer_type', 'other'), lang)
+        await _send_notify({**save_data}, offer_label)
         await message.answer(
             _TEXT['success'][lang],
             reply_markup=main_menu,

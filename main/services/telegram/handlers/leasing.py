@@ -23,16 +23,15 @@ from main.services.telegram.keyboards.main_menu import get_main_menu_keyboard
 from main.services.telegram.states.fsm import LeasingStates
 from main.services.telegram.triggers import LEASING_TRIGGERS
 from main.services.telegram.utils import get_config, read_file
-from main.services.telegram.leasing_calc import (
-    DOWN_OPTIONS as _DOWN_OPTIONS,
-    TERM_OPTIONS as _TERM_OPTIONS,
-    calculate as _calculate,
-)
 from main.services.telegram.leasing_image import generate_leasing_image
 
 logger = logging.getLogger('bot')
 router = Router(name='leasing')
 
+
+_RATES        = {24: 0.22, 36: 0.23, 48: 0.26, 60: 0.265}
+_DOWN_OPTIONS = [0, 30, 40, 50, 60]
+_TERM_OPTIONS = [12, 18, 24, 36, 48, 60]
 
 _MONTHS   = {'ru': 'мес',  'uz': 'oy',   'en': 'mo'}
 _CURRENCY = {'ru': 'сум',  'uz': "so'm", 'en': 'UZS'}
@@ -113,6 +112,43 @@ def _get_subcategories_with_prices(language: str) -> list[dict]:
 def _create_lead(data: dict):
     return BotService.create_lead(data, utm_campaign='leasing')
 
+
+
+def _get_rate(term: int) -> float:
+    for months in sorted(_RATES):
+        if term <= months:
+            return _RATES[months]
+    return _RATES[60]
+
+
+def _calculate(price: int, down_pct: int, term: int) -> dict:
+    annual_rate  = _get_rate(term)
+    down_payment = round(price * down_pct / 100)
+    financing    = price - down_payment
+    extra        = round(financing * 0.005)
+    total        = financing + extra
+
+    if total == 0:
+        return {
+            'price': price, 'down_payment': 0, 'down_pct': 0,
+            'financing': 0, 'monthly_payment': 0, 'total_payment': 0,
+            'annual_rate': annual_rate, 'term': term,
+        }
+
+    mr      = annual_rate / 12
+    k       = (mr * (1 + mr) ** term) / ((1 + mr) ** term - 1)
+    monthly = round(total * k)
+
+    return {
+        'price':           price,
+        'down_payment':    down_payment,
+        'down_pct':        down_pct,
+        'financing':       total,
+        'monthly_payment': monthly,
+        'total_payment':   monthly * term,
+        'annual_rate':     annual_rate,
+        'term':            term,
+    }
 
 
 def _fmt(n: int) -> str:

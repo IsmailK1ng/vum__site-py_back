@@ -15,7 +15,6 @@ from asgiref.sync import sync_to_async
 
 from main.models import REGION_CHOICES, TelegramUser, REGION_LABELS
 from main.services.telegram.bot_service import BotService
-from main.services.telegram.handlers.miniapp import send_miniapp_button
 from main.services.telegram.keyboards.common import (
     BUTTON_LABELS,
     get_back_keyboard,
@@ -123,7 +122,6 @@ async def handle_start(
         welcome_text = await _get_message('welcome_back', lang, name=user.first_name or '')
         keyboard = await get_main_menu_keyboard(lang)
         await message.answer(welcome_text, reply_markup=keyboard)
-        await send_miniapp_button(message, lang)
     else:
         await message.answer(
             'Выберите язык / Tilni tanlang / Choose language:',
@@ -321,7 +319,6 @@ async def _finish_registration(
     success_text = await _get_message('registration_complete', lang, name=first_name)
     keyboard = await get_main_menu_keyboard(lang)
     await message.answer(success_text, reply_markup=keyboard)
-    await send_miniapp_button(message, lang)
 
     logger.info(
         'Registration complete: telegram_id=%s lang=%s',

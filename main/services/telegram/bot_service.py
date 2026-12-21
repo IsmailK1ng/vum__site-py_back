@@ -3,7 +3,6 @@ import logging
 import threading
 
 from datetime import datetime, timedelta
-from html import escape
 from typing import Optional
 
 from django.core.cache import cache
@@ -23,7 +22,6 @@ from main.models import (
     Dealer,
     FAQItem,
     News,
-    PartnerApplication,
     Product,
     ProductParameter,
     ProductViewHistory,
@@ -531,7 +529,7 @@ class BotService:
 
         result = []
         for p in qs:
-            price_num = int(p.final_price)  # со скидкой, как на сайте
+            price_num = int(p.price)
             if not price_num:
                 continue
 
@@ -739,14 +737,6 @@ class BotService:
             if has_active:
                 return None, 'has_active'
 
-        # Время и дилера передаёт мини-апп; в чат-сценарии их нет.
-        preferred_time = data.get('preferred_time') or ''
-        dealer_id = data.get('dealer_id')
-        dealer = (
-            Dealer.objects.filter(id=dealer_id, is_active=True).first()
-            if dealer_id else None
-        )
-
         preferred_date = None
         date_str = data.get('preferred_date', '')
         if date_str:
@@ -764,10 +754,6 @@ class BotService:
             f"Дата: {data.get('preferred_date', '—')}\n"
             f"Город: {data.get('city', '—')}"
         )
-        if preferred_time:
-            message_text += f"\nВремя: {preferred_time}"
-        if dealer:
-            message_text += f"\nДилер: {dealer.name}"
 
         try:
             with transaction.atomic():
@@ -796,11 +782,11 @@ class BotService:
                     TestDriveRequest.objects.create(
                         user=user,
                         product=product,
-                        dealer=dealer,
+                        dealer=None,
                         client_name=data.get('name', ''),
                         client_phone=data.get('phone', ''),
                         preferred_date=preferred_date,
-                        preferred_time=preferred_time,
+                        preferred_time='',  
                         status='new',
                     )
                     TelegramUser.objects.filter(pk=user.pk).update(
@@ -887,81 +873,6 @@ class BotService:
             TelegramNotificationSender.send_lead_notification(lead)
         except Exception as exc:
             logger.error('_send_telegram_notify failed lead#%s: %s', lead.id, exc)
-
-    # =========================================================================
-    # ПАРТНЁРСКИЕ ПРЕДЛОЖЕНИЯ
-    # =========================================================================
-
-    @classmethod
-    def create_partner_application(
-        cls,
-        data: dict,
-        file=None,
-    ) -> Optional[PartnerApplication]:
-        """Сохраняет предложение и шлёт уведомление. file — django File или None."""
-        try:
-            app = PartnerApplication(
-                full_name=data.get('full_name', ''),
-                company=data.get('company', ''),
-                contact=data.get('contact', ''),
-                offer_type=data.get('offer_type', 'other'),
-                telegram_id=data.get('telegram_id'),
-                status='new',
-            )
-            if file is not None:
-                app.proposal_file.save(file.name, file, save=False)
-            app.save()
-        except Exception as exc:
-            logger.error('create_partner_application DB error: %s', exc, exc_info=True)
-            return None
-
-        cls.notify_partner_application(app)
-        return app
-
-    @classmethod
-    def notify_partner_application(cls, app: PartnerApplication) -> None:
-        """Уведомление в BotConfig.notify_chat_id — фоновым потоком."""
-        config = cls.get_config()
-        if not config.bot_token or not config.notify_chat_id:
-            return
-
-        admin_url = (
-            f"{config.site_url.rstrip('/')}/admin/main/partnerapplication/{app.pk}/change/"
-        )
-        text = (
-            f"🤝 <b>Новое партнёрское предложение</b>\n\n"
-            f"Тип: <b>{escape(app.get_offer_type_display())}</b>\n"
-            f"ФИО: <b>{escape(app.full_name)}</b>\n"
-            f"Компания: <b>{escape(app.company)}</b>\n"
-            f"Контакт: <b>{escape(app.contact)}</b>\n"
-            f"Файл КП: <b>{'есть' if app.proposal_file else 'нет'}</b>\n\n"
-            f"<a href='{escape(admin_url)}'>Открыть в Admin</a>"
-        )
-
-        def _run():
-            import requests
-            try:
-                response = requests.post(
-                    f'https://api.telegram.org/bot{config.bot_token}/sendMessage',
-                    json={
-                        'chat_id': config.notify_chat_id,
-                        'text': text,
-                        'parse_mode': 'HTML',
-                        'disable_web_page_preview': True,
-                    },
-                    timeout=10,
-                )
-                if response.status_code != 200:
-                    logger.error(
-                        'partner notify status=%s: %s',
-                        response.status_code, response.text[:200],
-                    )
-            except requests.exceptions.RequestException as exc:
-                # Текст исключения содержит URL с токеном — в лог только тип.
-                logger.error('partner notify failed: %s', type(exc).__name__)
-
-        threading.Thread(target=_run, daemon=True).start()
-
     # =========================================================================
     # ИЗБРАННОЕ
     # =========================================================================
