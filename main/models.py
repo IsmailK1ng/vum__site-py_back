@@ -1404,16 +1404,6 @@ class BotConfig(models.Model):
         default="https://faw.uz",
         help_text="Используется в кнопках 'Подробнее на сайте'",
     )
-    miniapp_url = models.URLField(
-        "URL мини-аппа",
-        blank=True,
-        default='',
-        help_text=(
-            "Например: https://faw.uz/miniapp/ (обязательно https). "
-            "Пусто — кнопка приложения в боте не показывается. "
-            "После изменения перезапустите бота."
-        ),
-    )
     is_active = models.BooleanField(
         "Бот активен",
         default=True,
