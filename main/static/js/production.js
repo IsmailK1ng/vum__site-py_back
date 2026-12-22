@@ -41,6 +41,27 @@ class ProductsManager {
         },
         hero_image: 'images/categories/vh_models.png'
       },
+      'shatakchi': {
+        uz: {
+          title: 'Shatakchi (Tyagach)',
+          breadcrumb: 'Shatakchi (Tyagach)',
+          slogan: 'Uzoq masofalar uchun kuchli shatakchi',
+          buttonText: 'Batafsil o\'qish'
+        },
+        ru: {
+          title: 'Тягачи',
+          breadcrumb: 'Тягачи',
+          slogan: 'Мощные тягачи для дальних перевозок',
+          buttonText: 'Подробнее'
+        },
+        en: {
+          title: 'Tractor Units',
+          breadcrumb: 'Tractor Units',
+          slogan: 'Powerful tractors for long-haul transport',
+          buttonText: 'Read more'
+        },
+        hero_image: 'images/categories/tractor-hero.png'
+      },
       'samosval': {
         uz: {
           title: 'Samosvallar',

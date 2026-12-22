@@ -191,6 +191,7 @@ class ParentModel(models.Model):
 
 class Product(models.Model):
     CATEGORY_CHOICES = [
+        ('shatakchi', 'Shatakchi (Tyagach)'),
         ('samosval', 'Samosvallar'),
         ('maxsus', 'Maxsus texnika'),
         ('furgon', 'Avtofurgonlar'),
@@ -199,7 +200,7 @@ class Product(models.Model):
         ('tiger_vh', 'Tiger VH'),
         ('tiger_vr', 'Tiger VR'),
     ]
-    
+
     title = models.CharField("Название модели", max_length=255)
     slug = models.SlugField("URL", max_length=255, unique=True)
     category = models.CharField("Категория", max_length=50, choices=CATEGORY_CHOICES)

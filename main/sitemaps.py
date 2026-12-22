@@ -53,6 +53,7 @@ class CategorySitemap(LanguageSpecificSitemap):
     
     def items(self):
         return [
+            ('shatakchi', 'Shatakchi (Tyagach)'),
             ('samosval', 'Samosvallar'),
             ('maxsus', 'Maxsus texnika'),
             ('furgon', 'Avtofurgonlar'),

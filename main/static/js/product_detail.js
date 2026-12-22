@@ -25,6 +25,7 @@ class ProductDetail {
                 backToHome: 'Bosh sahifaga qaytish',
                 noParams: 'Parametrlar hali qo\'shilmagan',
                 categories: {
+                    'shatakchi': 'Shatakchi (Tyagach)',
                     'samosval': 'Samosvallar',
                     'maxsus': 'Maxsus texnika',
                     'furgon': 'Avtofurgonlar',
@@ -42,6 +43,7 @@ class ProductDetail {
                 backToHome: 'Вернуться на главную',
                 noParams: 'Параметры пока не добавлены',
                 categories: {
+                    'shatakchi': 'Тягачи',
                     'samosval': 'Самосвалы',
                     'maxsus': 'Спецтехника',
                     'furgon': 'Фургоны',
@@ -59,6 +61,7 @@ class ProductDetail {
                 backToHome: 'Back to home',
                 noParams: 'Parameters not yet added',
                 categories: {
+                    'shatakchi': 'Tractor Units',
                     'samosval': 'Dump Trucks',
                     'maxsus': 'Special Equipment',
                     'furgon': 'Vans',

@@ -35,6 +35,7 @@ class Command(BaseCommand):
             ('jobs', 'Вакансии'),
             ('news', 'Список новостей'),
             ('dealers', 'Список дилеров'),
+            ('products_shatakchi', 'Каталог тягачей'),
             ('products_samosval', 'Каталог самосвалов'),
             ('products_maxsus', 'Каталог спецтехники'),
             ('products_furgon', 'Каталог фургонов'),

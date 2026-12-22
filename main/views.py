@@ -2068,6 +2068,16 @@ def products(request):
         category = request.GET.get('category', 'tiger_vh')
         
         CATEGORY_DATA = {
+            'shatakchi': {
+                'title': 'Shatakchi (Tyagach)',
+                'title_ru': 'Тягачи',
+                'title_en': 'Tractor Units',
+                'slogan': 'Uzoq masofali va og\'ir yuk tashish uchun kuchli shatakchi avtomashinalar',
+                'slogan_ru': 'Мощные тягачи для дальних и тяжёлых перевозок',
+                'slogan_en': 'Powerful tractor units for long-haul and heavy-duty transportation',
+                'hero_image': 'images/categories/tractor-hero.png',
+                'breadcrumb': 'Shatakchi (Tyagach)'
+            },
             'samosval': {
                 'title': 'Samosvallar',
                 'title_ru': 'Самосвалы',

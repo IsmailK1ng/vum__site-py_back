@@ -46,6 +46,7 @@ TEST_DRIVE_TIME_SLOTS = [
 
 
 PRODUCT_CATEGORIES = {
+    'shatakchi': {'ru': 'Тягачи',      'uz': 'Shatakchi (Tyagach)', 'en': 'Tractor Units'},
     'samosval': {'ru': 'Самосвалы',   'uz': 'Samosvallar',    'en': 'Dump Trucks'},
     'maxsus':   {'ru': 'Спецтехника', 'uz': 'Maxsus texnika', 'en': 'Special Equipment'},
     'furgon':   {'ru': 'Фургоны',     'uz': 'Avtofurgonlar',  'en': 'Vans'},
