@@ -2512,7 +2512,13 @@ class Invoice(models.Model):
                 condition=models.Q(contract__isnull=True),
                 name='invoice_year_number_unique',
             ),
-            models.UniqueConstraint(fields=['contract', 'number'], name='invoice_contract_number_unique'),
+            # Отменённый заказ номер не «держит»: следующий заказ берёт его номер заново
+            # (см. next_invoice_number). Среди действующих заказов номер по-прежнему уникален.
+            models.UniqueConstraint(
+                fields=['contract', 'number'],
+                condition=~models.Q(status='cancelled'),
+                name='invoice_contract_number_unique',
+            ),
         ]
 
     def __str__(self):
@@ -2558,7 +2564,19 @@ class Invoice(models.Model):
         return shortages
 
     def set_uncancelled(self, new_status, changed_by):
-        """Возврат отменённого заказа в работу (только из админки) — списываем заново."""
+        """Возврат отменённого заказа в работу (только из админки) — списываем заново.
+        Если его номер за это время заняли новым заказом, выдаём следующий свободный."""
+        if self.contract_id and self.number is not None:
+            # тот же замок, что при подтверждении заказа: номера выдаются по одному
+            DealerProfile.objects.select_for_update().filter(pk=self.dealer_id).first()
+            taken = (
+                Invoice.objects.filter(contract_id=self.contract_id, number=self.number)
+                .exclude(pk=self.pk).exclude(status=self.STATUS_CANCELLED).exists()
+            )
+            if taken:
+                self.number = next_invoice_number(self.contract)
+                DealerContract.objects.filter(pk=self.contract_id, last_number__lt=self.number) \
+                    .update(last_number=self.number)
         for item in self.items.all():
             if item.part_id:
                 change_stock(
@@ -2569,6 +2587,21 @@ class Invoice(models.Model):
         self.cancelled_at = None
         self.cancelled_by = ''
         self.cancel_reason = ''
+
+
+def next_invoice_number(contract):
+    """Номер для нового заказа по договору: самый большой номер среди НЕ отменённых + 1.
+
+    Отменённый заказ (в том числе стоящий последним) номер освобождает — новый заказ
+    получает его номер. Считается по фактическим заказам, поэтому работает сразу и для
+    уже существующих отменённых заявок. Вызывать под блокировкой профиля дилера.
+    """
+    top = (
+        Invoice.objects.filter(contract=contract, number__isnull=False)
+        .exclude(status=Invoice.STATUS_CANCELLED)
+        .aggregate(top=models.Max('number'))['top']
+    )
+    return (top or 0) + 1
 
 
 class InvoiceItem(models.Model):

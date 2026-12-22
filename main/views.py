@@ -52,7 +52,7 @@ from .models import (
     SparePart, SparePartType, ParentModel,
     Invoice, InvoiceItem,
     StockMovement, change_stock, record_stock_change, VAT_RATE,
-    DealerContract, current_contract,
+    DealerContract, current_contract, next_invoice_number,
 )
 from django.db import transaction, IntegrityError
 from decimal import Decimal
@@ -713,7 +713,9 @@ def dealer_invoice_confirm(request, invoice_id):
             # и сброс договора сервисом.
             DealerProfile.objects.select_for_update().filter(pk=profile.pk).first()
             contract = current_contract(profile)
-            contract.last_number += 1
+            # Отменённые заказы номер освобождают: если последний заказ отменён,
+            # новый получает его номер (см. next_invoice_number)
+            contract.last_number = next_invoice_number(contract)
             contract.save(update_fields=['last_number'])
 
             # localdate — год по TIME_ZONE (Ташкент): при USE_TZ=True timezone.now()

@@ -265,6 +265,68 @@ class ContractNumberingTests(ShopTestBase):
         draft.refresh_from_db()
         self.assertEqual((draft.number, draft.buyer_contract_number), (1, 'AVN-25'))
 
+class NumberReuseTests(ShopTestBase):
+    """Отменённый заказ освобождает номер: следующий заказ берёт его, а не идёт дальше."""
+
+    def cancel(self, invoice):
+        self.login_as(self.dealer)
+        resp = self.client.post(reverse('dealer_invoice_cancel_order', args=[invoice.id]), {'reason': 'x'})
+        self.assertEqual(resp.status_code, 200, resp.content)
+
+    def test_new_order_takes_number_of_cancelled_last(self):
+        first = self.confirmed_order(qty=1)
+        second = self.confirmed_order(qty=1)
+        self.cancel(second)
+        third = self.confirmed_order(qty=1)
+        self.assertEqual((first.number, second.number, third.number), (1, 2, 2))
+        second.refresh_from_db()
+        self.assertEqual((second.status, second.number), (Invoice.STATUS_CANCELLED, 2))   # история цела
+        self.assertEqual(third.contract.last_number, 2)
+        self.assertEqual(self.confirmed_order(qty=1).number, 3)
+
+    def test_cancelled_in_the_middle_does_not_reuse(self):
+        first, second, third = (self.confirmed_order(qty=1) for _ in range(3))
+        self.cancel(second)
+        self.assertEqual(self.confirmed_order(qty=1).number, 4)
+
+    def test_several_cancelled_at_the_end(self):
+        orders = [self.confirmed_order(qty=1) for _ in range(3)]
+        self.cancel(orders[2])
+        self.cancel(orders[1])
+        self.assertEqual(self.confirmed_order(qty=1).number, 2)       # 1 действует, 2 и 3 отменены
+        self.assertEqual(self.confirmed_order(qty=1).number, 3)
+
+    def test_works_for_already_cancelled_orders_without_cleanup(self):
+        # как на проде: последняя заявка отменена давно, счётчик договора уже ушёл вперёд
+        first = self.confirmed_order(qty=1)
+        second = self.confirmed_order(qty=1)
+        self.cancel(second)
+        self.assertEqual(second.contract.__class__.objects.get(pk=second.contract_id).last_number, 2)
+        self.assertEqual(self.confirmed_order(qty=1).number, 2)
+
+    def test_uncancel_gets_fresh_number_if_taken(self):
+        from django.contrib.auth.models import User as U
+        self.confirmed_order(qty=1)
+        second = self.confirmed_order(qty=1)
+        self.cancel(second)
+        third = self.confirmed_order(qty=1)                          # занял №2
+        self.assertEqual(third.number, 2)
+
+        admin = U.objects.create_superuser('boss', 'b@b.uz', self.PASSWORD)
+        self.client.force_login(admin)
+        resp = self.client.post(reverse('admin:main_invoice_change', args=[second.id]), {
+            'status': Invoice.STATUS_APPROVED,
+            'items-TOTAL_FORMS': '0', 'items-INITIAL_FORMS': '0',
+            'items-MIN_NUM_FORMS': '0', 'items-MAX_NUM_FORMS': '1000',
+        })
+        self.assertEqual(resp.status_code, 302, getattr(resp, 'context', None) and resp.context.get('errors'))
+        second.refresh_from_db()
+        self.assertEqual(second.status, Invoice.STATUS_APPROVED)
+        self.assertEqual(second.number, 3)                           # №2 уже у нового заказа
+        self.assertEqual(Invoice.objects.filter(contract=second.contract, number=2).exclude(
+            status=Invoice.STATUS_CANCELLED).count(), 1)
+
+
 class CancelTests(ShopTestBase):
 
     def test_dealer_cancels_unpaid_order(self):
