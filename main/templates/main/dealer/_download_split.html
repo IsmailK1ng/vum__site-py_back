@@ -1,0 +1,52 @@
+{% comment %}Кнопка «Скачать PDF ▾»: по умолчанию PDF (окно печати → «Сохранить как PDF»), в списке — Word и Excel.
+   Параметры: docx_url, xlsx_url. Подключать внутрь панели .invoice-print-bar / .spec-print-bar.{% endcomment %}
+<style>
+  .dl-split { position: relative; display: inline-flex; }
+  .dl-split .dl-main { border-radius: 8px 0 0 8px; border-right-width: 0; }
+  .dl-split .dl-toggle {
+    border-radius: 0 8px 8px 0; padding: 8px 10px; min-width: 34px;
+    justify-content: center; border-left: 1.5px solid #d6dce5;
+  }
+  .dl-split .dl-toggle svg { width: 11px; height: 11px; transition: transform .15s; }
+  .dl-split.is-open .dl-toggle svg { transform: rotate(180deg); }
+  .dl-split .dl-menu {
+    display: none; position: absolute; top: calc(100% + 6px); right: 0; z-index: 20;
+    min-width: 100%; white-space: nowrap; background: #fff;
+    border: 1.5px solid #d6dce5; border-radius: 12px; overflow: hidden;
+    box-shadow: 0 8px 24px rgba(31, 58, 95, .16);
+  }
+  .dl-split.is-open .dl-menu { display: block; }
+  .dl-split .dl-menu a.dl-item {
+    display: block; padding: 10px 18px; border: 0; border-radius: 0; background: #fff;
+    color: #3a4452; font-size: 13px; font-weight: 600; text-align: center; text-decoration: none;
+  }
+  .dl-split .dl-menu a.dl-item + a.dl-item { border-top: 1.5px solid #d6dce5; }
+  .dl-split .dl-menu a.dl-item:hover { background: #f5f7fa; color: #1f3a5f; }
+  @media print { .dl-split { display: none; } }
+</style>
+<div class="dl-split" id="dl-split">
+  <button type="button" class="dl-main" onclick="window.print()"
+          title="В окне печати выберите принтер «Сохранить как PDF»">⬇ Скачать PDF</button>
+  <button type="button" class="dl-toggle" aria-label="Другие форматы" aria-haspopup="true" aria-expanded="false">
+    <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1 3l5 6 5-6z" fill="currentColor"/></svg>
+  </button>
+  <div class="dl-menu" role="menu">
+    <a class="dl-item" role="menuitem" href="{{ docx_url }}" download>Скачать WORD</a>
+    <a class="dl-item" role="menuitem" href="{{ xlsx_url }}" download>Скачать Excel</a>
+  </div>
+</div>
+<script>
+  (function () {
+    var box = document.getElementById('dl-split');
+    if (!box) return;
+    var toggle = box.querySelector('.dl-toggle');
+    function setOpen(open) {
+      box.classList.toggle('is-open', open);
+      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+    toggle.addEventListener('click', function (e) { e.stopPropagation(); setOpen(!box.classList.contains('is-open')); });
+    document.addEventListener('click', function (e) { if (!box.contains(e.target)) setOpen(false); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setOpen(false); });
+    box.querySelectorAll('.dl-item').forEach(function (a) { a.addEventListener('click', function () { setOpen(false); }); });
+  })();
+</script>

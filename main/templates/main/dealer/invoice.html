@@ -430,6 +430,14 @@
           <button type="button" id="invoice-cancel-order-btn">✕ Отменить заказ</button>
         {% endif %}
         {% if not invoice.is_awaiting_approval %}
+          {% if invoice.back_url %}
+            {% url 'staff_invoice_export' invoice.id 'docx' as docx_url %}
+            {% url 'staff_invoice_export' invoice.id 'xlsx' as xlsx_url %}
+          {% else %}
+            {% url 'dealer_invoice_export' invoice.id 'docx' as docx_url %}
+            {% url 'dealer_invoice_export' invoice.id 'xlsx' as xlsx_url %}
+          {% endif %}
+          {% include 'main/dealer/_download_split.html' %}
           <button type="button" onclick="window.print()" class="is-primary">🖨 Распечатать</button>
         {% endif %}
       </div>

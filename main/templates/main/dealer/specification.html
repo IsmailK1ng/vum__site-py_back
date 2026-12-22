@@ -195,6 +195,9 @@
       <span class="status-badge status-badge--{{ spec.status }}">{{ spec.status_label }}</span>
     </div>
     <div class="spec-print-bar__group">
+      {% url 'staff_specification_export' spec.id 'docx' as docx_url %}
+      {% url 'staff_specification_export' spec.id 'xlsx' as xlsx_url %}
+      {% include 'main/dealer/_download_split.html' %}
       <button type="button" onclick="window.print()" class="is-primary">🖨 Распечатать</button>
     </div>
   </div>

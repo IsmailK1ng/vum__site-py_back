@@ -16,7 +16,7 @@ from django.core.paginator import Paginator
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.db.models import Count, Q, Avg, F
 from django.db.models.functions import TruncHour, TruncDate
-from django.http import HttpResponse, HttpResponseRedirect, HttpResponseForbidden, JsonResponse
+from django.http import Http404, HttpResponse, HttpResponseRedirect, HttpResponseForbidden, JsonResponse
 from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse
 from django.utils import translation, timezone
@@ -57,9 +57,10 @@ from .models import (
 from django.db import transaction, IntegrityError
 from decimal import Decimal
 from main.utils.invoice_format import (
-    format_uzs, format_date_ru, amount_in_words_uzs,
+    format_uzs, format_date_ru, amount_in_words_uzs, format_spec_amount,
     _RU_MONTHS as MONTHS_RU_GENITIVE,
 )
+from main.utils import doc_export
 from .forms import DealerLoginForm, DealerPasswordChangeForm
 from .serializers import (
     NewsSerializer, 
@@ -1357,32 +1358,16 @@ def staff_invoice_view(request, invoice_id):
     })
 
 
-def _spec_amount(amount):
-    """Сумма для спецификации: '370 720' (без копеек, если их нет), иначе '246 400,50'."""
-    if amount is None:
-        return '—'
-    s = format_uzs(amount)
-    return s[:-3] if s.endswith(',00') else s
+_spec_amount = format_spec_amount
 
 
-@never_cache
-@staff_required
-def staff_specification_view(request, invoice_id):
-    """Спецификация к договору по заказу — для печати (A4). Только просмотр.
+def _spec_context(invoice):
+    """Данные спецификации: и для страницы, и для выгрузки в Word/Excel.
 
     Номер спецификации = номер счёта, дата = дата подтверждения заказа.
     Цена без НДС берётся из снапшота позиции; у заказов до введения НДС её нет → «—».
+    Строки *_num — те же суммы числом (для Excel).
     """
-    invoice = (
-        _staff_invoices(request.dealer_profile)
-        .filter(id=invoice_id)
-        .prefetch_related('items__part')
-        .first()
-    )
-    if not invoice:
-        messages.warning(request, 'Заказ не найден.')
-        return redirect('staff_orders_list')
-
     items = [it for it in invoice.items.all() if it.quantity > 0]   # убранные сервисом не печатаем
     items_ctx = [
         {
@@ -1393,15 +1378,19 @@ def staff_specification_view(request, invoice_id):
             'price_without_vat': _spec_amount(it.price_without_vat),
             'price': _spec_amount(it.price),
             'sum': _spec_amount(it.sum),
+            'price_without_vat_num': it.price_without_vat,
+            'price_num': it.price,
+            'sum_num': it.sum,
         }
         for it in items
     ]
 
     spec_date = timezone.localtime(invoice.confirmed_at or invoice.created_at)
     contract_date = invoice.buyer_contract_date
-    return render(request, 'main/dealer/specification.html', {
+    return {
         'spec': {
             'number': str(invoice.number),
+            'id': invoice.id,
             'day': f'{spec_date.day:02d}',
             'month': MONTHS_RU_GENITIVE[spec_date.month - 1].capitalize(),
             'year': str(spec_date.year),
@@ -1415,7 +1404,135 @@ def staff_specification_view(request, invoice_id):
         'items': items_ctx,
         'total_quantity': str(sum(it.quantity for it in items)),
         'total_amount': _spec_amount(invoice.total_amount),
-    })
+    }
+
+
+@never_cache
+@staff_required
+def staff_specification_view(request, invoice_id):
+    """Спецификация к договору по заказу — для печати (A4). Только просмотр."""
+    invoice = (
+        _staff_invoices(request.dealer_profile)
+        .filter(id=invoice_id)
+        .prefetch_related('items__part')
+        .first()
+    )
+    if not invoice:
+        messages.warning(request, 'Заказ не найден.')
+        return redirect('staff_orders_list')
+
+    return render(request, 'main/dealer/specification.html', _spec_context(invoice))
+
+
+# ---------- Скачивание счёта и спецификации в Word / Excel ----------
+
+EXPORT_FORMATS = {
+    'docx': doc_export.DOCX_CONTENT_TYPE,
+    'xlsx': doc_export.XLSX_CONTENT_TYPE,
+}
+
+
+def _export_response(content, fmt, base_name):
+    response = HttpResponse(content, content_type=EXPORT_FORMATS[fmt])
+    response['Content-Disposition'] = f'attachment; filename="{base_name}.{fmt}"'
+    return response
+
+
+def _invoice_document(invoice):
+    """Счёт для выгрузки: те же позиции и суммы, что на странице счёта."""
+    items_ctx, totals = _invoice_items_and_totals(invoice)
+    by_id = {it.id: it for it in invoice.items.all()}
+    rows = []
+    for n, ctx in enumerate(items_ctx, start=1):
+        it = by_id[ctx['id']]
+        rows.append({'n': n, 'name': it.name, 'qty': it.quantity, 'unit': it.unit or 'шт',
+                     'price': it.price, 'sum': it.sum})
+    date = format_date_ru(invoice.confirmed_at or invoice.created_at)
+    return {
+        'title': f'Счет на оплату поставщика № {invoice.number} от {date}',
+        'supplier': 'ООО “VAN UNIVERSAL MOTORS”, ИНН 305265631',
+        'buyer': invoice.buyer_company_name + (f', ИНН {invoice.buyer_inn}' if invoice.buyer_inn else ''),
+        'contract': invoice.buyer_contract_number or '',
+        'rows': rows,
+        'total': invoice.total_amount,
+        'summary': f'Всего наименований {len(rows)}, на сумму {totals["amount_formatted"]} {totals["currency"]}',
+        'words': totals['amount_in_words'],
+        'signatures': [('Руководитель', '/XASANOV R. R./'), ('Бухгалтер', '/TAXIROVA S. A./')],
+    }
+
+
+def _spec_document(invoice):
+    ctx = _spec_context(invoice)
+    spec = ctx['spec']
+    items = ctx['items']
+    return {
+        'title': f'СПЕЦИФИКАЦИЯ №{spec["number"]}',
+        'subtitle': f'к Договору № {spec["contract_number"]}'
+                    + (f' от {spec["contract_date"]} г.' if spec['contract_date'] else ''),
+        'place': 'г. Ташкент',
+        'date_line': f'«{spec["day"]}» {spec["month"]} {spec["year"]} г.',
+        'intro': ('ООО «VAN UNIVERSAL MOTORS», именуемое «Продавец», и '
+                  f'{spec["buyer_name"]}, именуемое «Покупатель», составили настоящую спецификацию о нижеследующем.'),
+        'rows': [
+            {'n': n, 'name': it['name'], 'code': it['part_number'], 'qty': it['quantity'],
+             'price_without_vat': it['price_without_vat_num'], 'price': it['price_num'], 'sum': it['sum_num']}
+            for n, it in enumerate(items, start=1)
+        ],
+        'total_qty': int(ctx['total_quantity']),
+        'total': invoice.total_amount,
+        'seller': 'ООО «VAN UNIVERSAL MOTORS»',
+        'buyer': spec['buyer_name'],
+    }
+
+
+@never_cache
+@dealer_required
+@require_http_methods(['GET'])
+def dealer_invoice_export(request, invoice_id, fmt):
+    """Свой счёт дилера → Word/Excel. Как и «Распечатать»: только подтверждённый
+    поставщиком (пока он думает, самого счёта ещё нет)."""
+    invoice = (
+        Invoice.objects
+        .filter(id=invoice_id, dealer=request.dealer_profile, number__isnull=False)
+        .prefetch_related('items')
+        .first()
+    )
+    if fmt not in EXPORT_FORMATS or not invoice or invoice.is_awaiting_approval:
+        raise Http404
+    build = doc_export.invoice_docx if fmt == 'docx' else doc_export.invoice_xlsx
+    return _export_response(build(_invoice_document(invoice)), fmt, f'schet_{invoice.number}_{invoice.year}')
+
+
+@never_cache
+@staff_required
+@require_http_methods(['GET'])
+def staff_invoice_export(request, invoice_id, fmt):
+    invoice = (
+        _staff_invoices(request.dealer_profile)
+        .filter(id=invoice_id)
+        .prefetch_related('items')
+        .first()
+    )
+    if fmt not in EXPORT_FORMATS or not invoice:
+        raise Http404
+    build = doc_export.invoice_docx if fmt == 'docx' else doc_export.invoice_xlsx
+    return _export_response(build(_invoice_document(invoice)), fmt, f'schet_{invoice.number}_{invoice.year}')
+
+
+@never_cache
+@staff_required
+@require_http_methods(['GET'])
+def staff_specification_export(request, invoice_id, fmt):
+    invoice = (
+        _staff_invoices(request.dealer_profile)
+        .filter(id=invoice_id)
+        .prefetch_related('items__part')
+        .first()
+    )
+    if fmt not in EXPORT_FORMATS or not invoice:
+        raise Http404
+    build = doc_export.spec_docx if fmt == 'docx' else doc_export.spec_xlsx
+    return _export_response(build(_spec_document(invoice)), fmt, f'specifikatsiya_{invoice.number}')
 
 
 @never_cache

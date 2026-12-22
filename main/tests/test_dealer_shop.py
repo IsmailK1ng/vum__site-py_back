@@ -15,6 +15,7 @@ from django.urls import reverse
 
 from main import views
 from main.forms import SparePartAdminForm
+from main.utils.invoice_format import format_uzs
 from main.models import (
     DealerProfile, Invoice, SparePart, SparePartType, StockMovement,
 )
@@ -264,6 +265,114 @@ class ContractNumberingTests(ShopTestBase):
         self.client.post(reverse('dealer_invoice_confirm', args=[draft.id]))
         draft.refresh_from_db()
         self.assertEqual((draft.number, draft.buyer_contract_number), (1, 'AVN-25'))
+
+class DocumentExportTests(ShopTestBase):
+    """Счёт и спецификация скачиваются в Word и Excel, права те же, что у страниц."""
+
+    @staticmethod
+    def docx_text(resp):
+        from io import BytesIO
+        from docx import Document
+        doc = Document(BytesIO(resp.content))
+        parts = [p.text for p in doc.paragraphs]
+        for table in doc.tables:
+            parts += [c.text for row in table.rows for c in row.cells]
+        return '\n'.join(parts)
+
+    @staticmethod
+    def sheet(resp):
+        from io import BytesIO
+        from openpyxl import load_workbook
+        ws = load_workbook(BytesIO(resp.content)).active
+        return [[c for c in row] for row in ws.iter_rows(values_only=True)]
+
+    def test_dealer_downloads_own_invoice(self):
+        invoice = self.approved_order(qty=3)
+        self.login_as(self.dealer)
+
+        resp = self.client.get(reverse('dealer_invoice_export', args=[invoice.id, 'docx']))
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn('wordprocessingml', resp['Content-Type'])
+        self.assertIn(f'schet_{invoice.number}_{invoice.year}.docx', resp['Content-Disposition'])
+        text = self.docx_text(resp)
+        self.assertIn(f'Счет на оплату поставщика № {invoice.number}', text)
+        self.assertIn('Фильтр масляный', text)
+        self.assertIn('ООО Тест', text)
+        self.assertIn('1/2026', text)
+        self.assertIn(format_uzs(invoice.total_amount), text)
+
+        resp = self.client.get(reverse('dealer_invoice_export', args=[invoice.id, 'xlsx']))
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn('spreadsheetml', resp['Content-Type'])
+        rows = self.sheet(resp)
+        item = next(r for r in rows if r[1] == 'Фильтр масляный')
+        self.assertEqual((item[0], item[2], item[3]), (1, 3, 'шт'))
+        self.assertEqual(Decimal(str(item[5])), invoice.total_amount)           # суммы — числа, не текст
+        self.assertTrue(any(r[5] == invoice.total_amount or r[5] == float(invoice.total_amount) for r in rows if r[4] == 'Итого:'))
+
+    def test_dealer_cannot_download_foreign_draft_or_unapproved(self):
+        invoice = self.confirmed_order(qty=1)                       # ждёт сервис — счёта ещё нет
+        for fmt in ('docx', 'xlsx'):
+            self.assertEqual(self.client.get(reverse('dealer_invoice_export', args=[invoice.id, fmt])).status_code, 404)
+
+        self.login_as(self.service)
+        self.client.post(reverse('staff_change_status', args=[invoice.id]), {'status': Invoice.STATUS_APPROVED})
+        other = self.make_profile('dealer2', DealerProfile.ROLE_DEALER)
+        self.login_as(other)
+        self.assertEqual(self.client.get(reverse('dealer_invoice_export', args=[invoice.id, 'docx'])).status_code, 404)
+
+        self.login_as(self.dealer)
+        draft = self.checkout(1)
+        self.assertEqual(self.client.get(reverse('dealer_invoice_export', args=[draft.id, 'xlsx'])).status_code, 404)
+        self.assertEqual(self.client.get(reverse('dealer_invoice_export', args=[invoice.id, 'pdf'])).status_code, 404)
+
+    def test_staff_downloads_invoice_and_specification(self):
+        invoice = self.approved_order(qty=2)
+        self.login_as(self.accountant)
+
+        for name, fmt in (('staff_invoice_export', 'docx'), ('staff_invoice_export', 'xlsx'),
+                          ('staff_specification_export', 'docx'), ('staff_specification_export', 'xlsx')):
+            resp = self.client.get(reverse(name, args=[invoice.id, fmt]))
+            self.assertEqual(resp.status_code, 200, (name, fmt))
+
+        spec = self.client.get(reverse('staff_specification_export', args=[invoice.id, 'docx']))
+        self.assertIn('СПЕЦИФИКАЦИЯ №1', self.docx_text(spec))
+        self.assertIn('F-001', self.docx_text(spec))
+        self.assertIn('к Договору № 1/2026', self.docx_text(spec))
+
+        sheet = self.sheet(self.client.get(reverse('staff_specification_export', args=[invoice.id, 'xlsx'])))
+        row = next(r for r in sheet if r[2] == 'F-001')
+        self.assertEqual((row[1], row[3]), ('Фильтр масляный', 2))
+
+    def test_staff_export_rights_match_pages(self):
+        invoice = self.confirmed_order(qty=1)                       # у сервиса «На подтверждении»
+        self.login_as(self.accountant)
+        self.assertEqual(self.client.get(reverse('staff_invoice_export', args=[invoice.id, 'docx'])).status_code, 404)
+        self.login_as(self.service)
+        self.assertEqual(self.client.get(reverse('staff_invoice_export', args=[invoice.id, 'docx'])).status_code, 200)
+        self.assertEqual(self.client.get(reverse('staff_invoice_export', args=[invoice.id, 'zip'])).status_code, 404)
+        self.login_as(self.dealer)                                   # дилеру персонал-раздел закрыт
+        self.assertEqual(self.client.get(reverse('staff_specification_export', args=[invoice.id, 'xlsx'])).status_code, 302)
+
+    def test_old_order_without_vat_price_exports(self):
+        invoice = self.approved_order(qty=1)
+        invoice.items.update(price_without_vat=None, vat_rate=None)
+        self.login_as(self.service)
+        for fmt in ('docx', 'xlsx'):
+            self.assertEqual(self.client.get(reverse('staff_specification_export', args=[invoice.id, fmt])).status_code, 200)
+
+    def test_buttons_on_pages(self):
+        invoice = self.approved_order(qty=1)
+        self.login_as(self.dealer)
+        page = self.client.get(reverse('dealer_invoice', args=[invoice.id]))
+        self.assertContains(page, reverse('dealer_invoice_export', args=[invoice.id, 'docx']))
+        self.assertContains(page, 'Скачать PDF')
+        self.login_as(self.service)
+        self.assertContains(self.client.get(reverse('staff_invoice_view', args=[invoice.id])),
+                            reverse('staff_invoice_export', args=[invoice.id, 'xlsx']))
+        self.assertContains(self.client.get(reverse('staff_specification_view', args=[invoice.id])),
+                            reverse('staff_specification_export', args=[invoice.id, 'docx']))
+
 
 class NumberReuseTests(ShopTestBase):
     """Отменённый заказ освобождает номер: следующий заказ берёт его, а не идёт дальше."""

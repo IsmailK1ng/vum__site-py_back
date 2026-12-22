@@ -38,6 +38,15 @@ def format_uzs(amount):
     return f'{sign}{int_str},{frac_int:02d}'
 
 
+def format_spec_amount(amount):
+    """Сумма для спецификации: '370 720' (без копеек, если их нет), иначе '246 400,50'.
+    None → '—' (у заказов до введения НДС цены без НДС нет)."""
+    if amount is None:
+        return '—'
+    s = format_uzs(amount)
+    return s[:-3] if s.endswith(',00') else s
+
+
 def format_date_ru(dt):
     """datetime/date → '15 июня 2026'.
 
