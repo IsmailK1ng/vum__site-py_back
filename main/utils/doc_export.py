@@ -4,7 +4,7 @@
 из тех же позиций, что показывает HTML-страница), к БД и request не обращается.
 
 Словарь счёта (invoice_doc):
-    title, supplier, buyer, contract, rows[{n, name, qty, unit, price, sum}],
+    title, supplier, buyer, contract, rows[{n, name, code, qty, unit, price, sum}],
     total, summary, words, signatures[(должность, ФИО)]
 Словарь спецификации (spec_doc):
     title, subtitle, place, date_line, intro, rows[{n, name, code, qty,
@@ -13,6 +13,7 @@
 price_without_vat может быть None (заказы до введения НДС) → «—».
 """
 from io import BytesIO
+from textwrap import wrap
 
 from docx import Document
 from docx.enum.table import WD_TABLE_ALIGNMENT
@@ -153,12 +154,12 @@ def invoice_docx(d):
     doc.add_paragraph().paragraph_format.space_after = Pt(2)
 
     rows = [
-        (r['n'], r['name'], r['qty'], r['unit'], format_uzs(r['price']), format_uzs(r['sum']))
+        (r['n'], r['name'], r['code'] or '—', r['qty'], r['unit'], format_uzs(r['price']), format_uzs(r['sum']))
         for r in d['rows']
     ]
     _grid_table(
-        doc, ('№', 'Товары (работы, услуги)', 'Кол-во', 'Ед.', 'Цена', 'Сумма'), rows,
-        widths_mm=(10, 78, 18, 14, 30, 30), aligns=(CENTER, LEFT, CENTER, CENTER, RIGHT, RIGHT),
+        doc, ('№', 'Товары (работы, услуги)', 'Код детали', 'Кол-во', 'Ед.', 'Цена', 'Сумма'), rows,
+        widths_mm=(9, 57, 32, 16, 10, 27, 29), aligns=(CENTER, LEFT, LEFT, CENTER, CENTER, RIGHT, RIGHT),
     )
 
     _paragraph(doc, f'Итого: {format_uzs(d["total"])}', bold=True, align=RIGHT, after=6).paragraph_format.space_before = Pt(8)
@@ -273,28 +274,31 @@ def _xlsx_bytes(wb):
 
 def invoice_xlsx(d):
     wb, ws = _sheet('Счёт')
-    _widths(ws, (6, 62, 10, 8, 18, 20))
-    _line(ws, 1, d['title'], 6, bold=True, size=14, align='center', height=34, wrap=True)
-    _line(ws, 3, f'Поставщик: {d["supplier"]}', 6)
-    _line(ws, 4, f'Покупатель: {d["buyer"]}', 6)
-    _line(ws, 5, f'№ договор: {d["contract"]}', 6)
+    _widths(ws, (6, 46, 23, 9, 6, 17, 19))
+    _line(ws, 1, d['title'], 7, bold=True, size=14, align='center', height=34, wrap=True)
+    _line(ws, 3, f'Поставщик: {d["supplier"]}', 7)
+    _line(ws, 4, f'Покупатель: {d["buyer"]}', 7)
+    _line(ws, 5, f'№ договор: {d["contract"]}', 7)
 
-    _table_header(ws, 7, ('№', 'Товары (работы, услуги)', 'Кол-во', 'Ед.', 'Цена', 'Сумма'))
+    _table_header(ws, 7, ('№', 'Товары (работы, услуги)', 'Код детали', 'Кол-во', 'Ед.', 'Цена', 'Сумма'))
     row = 8
     for r in d['rows']:
-        _table_row(ws, row, (r['n'], r['name'], r['qty'], r['unit'], r['price'], r['sum']),
-                   money_cols=(5, 6), center_cols=(1, 3, 4))
+        _table_row(ws, row, (r['n'], r['name'], r['code'] or '—', r['qty'], r['unit'], r['price'], r['sum']),
+                   money_cols=(6, 7), center_cols=(1, 4, 5))
+        # Высоту задаём сами: автоподбор Excel прижимает вторую строку к рамке
+        lines = max(len(wrap(r['name'], 42)), len(wrap(r['code'], 20)), 1)
+        ws.row_dimensions[row].height = 13 * lines + 4
         row += 1
 
-    ws.cell(row=row, column=5, value='Итого:').font = Font(name='Times New Roman', bold=True)
-    ws.cell(row=row, column=5).alignment = Alignment(horizontal='right')
-    total = ws.cell(row=row, column=6, value=d['total'])
+    ws.cell(row=row, column=6, value='Итого:').font = Font(name='Times New Roman', bold=True)
+    ws.cell(row=row, column=6).alignment = Alignment(horizontal='right')
+    total = ws.cell(row=row, column=7, value=d['total'])
     total.font = Font(name='Times New Roman', bold=True)
     total.number_format = _MONEY
-    _line(ws, row + 2, d['summary'], 6)
-    _line(ws, row + 3, d['words'], 6, bold=True)
+    _line(ws, row + 2, d['summary'], 7)
+    _line(ws, row + 3, d['words'], 7, bold=True)
     for i, (position, name) in enumerate(d['signatures']):
-        _line(ws, row + 5 + i * 2, f'{position}  ______________________  {name}', 6)
+        _line(ws, row + 5 + i * 2, f'{position}  ______________________  {name}', 7)
     return _xlsx_bytes(wb)
 
 

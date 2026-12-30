@@ -180,6 +180,7 @@ class SpecificationTests(ShopTestBase):
         self.assertNotContains(resp, ',00')       # без копеек
 
         detail = self.client.get(reverse('staff_order_detail', args=[invoice.id]))
+        self.assertContains(detail, '<td class="code">F-001</td>', html=True)
         self.assertContains(detail, reverse('staff_specification_view', args=[invoice.id]))
 
     def test_dealer_cannot_open_specification(self):
@@ -195,6 +196,11 @@ class SpecificationTests(ShopTestBase):
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, 'F-001')        # код взят из живой запчасти
         self.assertContains(resp, '—')            # цены без НДС нет
+        self.assertContains(self.client.get(reverse('staff_invoice_view', args=[invoice.id])),
+                            '<td class="code">F-001</td>', html=True)
+        invoice.items.update(part=None)           # запчасть удалена, кода взять неоткуда
+        self.assertContains(self.client.get(reverse('staff_invoice_view', args=[invoice.id])),
+                            '<td class="code">—</td>', html=True)
 
 
 class ContractNumberingTests(ShopTestBase):
@@ -297,6 +303,7 @@ class DocumentExportTests(ShopTestBase):
         text = self.docx_text(resp)
         self.assertIn(f'Счет на оплату поставщика № {invoice.number}', text)
         self.assertIn('Фильтр масляный', text)
+        self.assertIn('F-001', text)
         self.assertIn('ООО Тест', text)
         self.assertIn('1/2026', text)
         self.assertIn(format_uzs(invoice.total_amount), text)
@@ -306,9 +313,9 @@ class DocumentExportTests(ShopTestBase):
         self.assertIn('spreadsheetml', resp['Content-Type'])
         rows = self.sheet(resp)
         item = next(r for r in rows if r[1] == 'Фильтр масляный')
-        self.assertEqual((item[0], item[2], item[3]), (1, 3, 'шт'))
-        self.assertEqual(Decimal(str(item[5])), invoice.total_amount)           # суммы — числа, не текст
-        self.assertTrue(any(r[5] == invoice.total_amount or r[5] == float(invoice.total_amount) for r in rows if r[4] == 'Итого:'))
+        self.assertEqual((item[0], item[2], item[3], item[4]), (1, 'F-001', 3, 'шт'))
+        self.assertEqual(Decimal(str(item[6])), invoice.total_amount)           # суммы — числа, не текст
+        self.assertTrue(any(r[6] == invoice.total_amount or r[6] == float(invoice.total_amount) for r in rows if r[5] == 'Итого:'))
 
     def test_dealer_cannot_download_foreign_draft_or_unapproved(self):
         invoice = self.confirmed_order(qty=1)                       # ждёт сервис — счёта ещё нет

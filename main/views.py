@@ -870,6 +870,7 @@ def _invoice_items_and_totals(invoice, include_removed=False):
             'original_quantity': it.original_quantity,
             'is_changed': it.is_changed_by_supplier,
             'name': it.name,
+            'part_number': it.part_code,
             'quantity': it.quantity,
             'unit': it.unit,
             'price_formatted': format_uzs(it.price),
@@ -935,7 +936,7 @@ def dealer_invoice(request, invoice_id):
     invoice = (
         Invoice.objects
         .filter(id=invoice_id, dealer=profile)
-        .prefetch_related('items')
+        .prefetch_related('items__part')
         .first()
     )
     if not invoice:
@@ -1097,7 +1098,7 @@ def staff_order_detail(request, invoice_id):
         _staff_invoices(profile)
         .filter(id=invoice_id)
         .select_related('dealer')
-        .prefetch_related('items')
+        .prefetch_related('items__part')
         .first()
     )
     if not invoice:
@@ -1323,7 +1324,7 @@ def staff_invoice_view(request, invoice_id):
     invoice = (
         _staff_invoices(profile)
         .filter(id=invoice_id)
-        .prefetch_related('items')
+        .prefetch_related('items__part')
         .first()
     )
     if not invoice:
@@ -1372,8 +1373,7 @@ def _spec_context(invoice):
     items_ctx = [
         {
             'name': it.name,
-            # У позиций до появления снапшота кода — берём из самой запчасти, если она жива
-            'part_number': it.part_number or (it.part.part_number if it.part else ''),
+            'part_number': it.part_code,
             'quantity': it.quantity,
             'price_without_vat': _spec_amount(it.price_without_vat),
             'price': _spec_amount(it.price),
@@ -1445,7 +1445,7 @@ def _invoice_document(invoice):
     rows = []
     for n, ctx in enumerate(items_ctx, start=1):
         it = by_id[ctx['id']]
-        rows.append({'n': n, 'name': it.name, 'qty': it.quantity, 'unit': it.unit or 'шт',
+        rows.append({'n': n, 'name': it.name, 'code': it.part_code, 'qty': it.quantity, 'unit': it.unit or 'шт',
                      'price': it.price, 'sum': it.sum})
     date = format_date_ru(invoice.confirmed_at or invoice.created_at)
     return {
@@ -1494,7 +1494,7 @@ def dealer_invoice_export(request, invoice_id, fmt):
     invoice = (
         Invoice.objects
         .filter(id=invoice_id, dealer=request.dealer_profile, number__isnull=False)
-        .prefetch_related('items')
+        .prefetch_related('items__part')
         .first()
     )
     if fmt not in EXPORT_FORMATS or not invoice or invoice.is_awaiting_approval:
@@ -1510,7 +1510,7 @@ def staff_invoice_export(request, invoice_id, fmt):
     invoice = (
         _staff_invoices(request.dealer_profile)
         .filter(id=invoice_id)
-        .prefetch_related('items')
+        .prefetch_related('items__part')
         .first()
     )
     if fmt not in EXPORT_FORMATS or not invoice:

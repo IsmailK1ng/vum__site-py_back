@@ -2642,6 +2642,12 @@ class InvoiceItem(models.Model):
         return f'{self.name} × {self.quantity}'
 
     @property
+    def part_code(self):
+        """Код детали для документов. У позиций до появления снапшота —
+        из самой запчасти, если она ещё есть."""
+        return self.part_number or (self.part.part_number if self.part else '')
+
+    @property
     def is_changed_by_supplier(self):
         return self.original_quantity is not None and self.original_quantity != self.quantity
 

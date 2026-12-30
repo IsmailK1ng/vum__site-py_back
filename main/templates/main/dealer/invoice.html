@@ -80,14 +80,25 @@
       border-collapse: collapse;
       margin: 12px 0;
       border: 2px solid #000;
+      /* Ширины заданы в шапке, наименование забирает остаток —
+         колонки одинаковы на всех листах при любых кодах и названиях */
+      table-layout: fixed;
     }
 
     table.invoice-items th,
     table.invoice-items td {
       border: 1px solid #000;
-      padding: 6px 8px;
+      padding: 6px;
       vertical-align: middle;
+      overflow-wrap: break-word;
     }
+
+    table.invoice-items th.num { width: 34px; }
+    table.invoice-items th.code { width: 122px; }
+    table.invoice-items th.qty { width: 58px; }
+    table.invoice-items th.unit { width: 36px; }
+    table.invoice-items th.price { width: 104px; }
+    table.invoice-items th.sum { width: 118px; }
 
     table.invoice-items thead th {
       font-weight: 700;
@@ -97,23 +108,22 @@
 
     table.invoice-items td.num {
       text-align: center;
-      width: 36px;
     }
 
     table.invoice-items td.qty {
       text-align: right;
-      width: 50px;
     }
+
+    table.invoice-items td.code { font-size: 12px; }
 
     table.invoice-items td.unit {
       text-align: center;
-      width: 40px;
     }
 
     table.invoice-items td.price,
     table.invoice-items td.sum {
       text-align: right;
-      width: 130px;
+      white-space: nowrap;
     }
 
     /* ===== Итого ===== */
@@ -475,12 +485,13 @@
     <table class="invoice-items" data-paginate-table>
       <thead>
         <tr>
-          <th>№</th>
+          <th class="num">№</th>
           <th>Товары (работы, услуги)</th>
-          <th>Кол-во</th>
-          <th>Ед.</th>
-          <th>Цена</th>
-          <th>Сумма</th>
+          <th class="code">Код детали</th>
+          <th class="qty">Кол-во</th>
+          <th class="unit">Ед.</th>
+          <th class="price">Цена</th>
+          <th class="sum">Сумма</th>
         </tr>
       </thead>
       <tbody>
@@ -488,6 +499,7 @@
         <tr>
           <td class="num">{{ forloop.counter }}</td>
           <td>{{ item.name }}</td>
+          <td class="code">{{ item.part_number|default:"—" }}</td>
           <td class="qty">{{ item.quantity }}</td>
           <td class="unit">{{ item.unit|default:"шт" }}</td>
           <td class="price">{{ item.price_formatted }}</td>

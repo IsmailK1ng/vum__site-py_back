@@ -47,10 +47,12 @@
 
     /* ===== Таблица позиций ===== */
     .items-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    .items-table th, .items-table td { padding: 8px 12px; border-bottom: 1px solid #eef1f5; text-align: left; }
+    .items-table th, .items-table td { padding: 8px 10px; border-bottom: 1px solid #eef1f5; text-align: left; }
     .items-table th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px; color: #7a8290; font-weight: 600; background: #f8fafc; }
     .items-table td.qty, .items-table td.price, .items-table td.sum { text-align: right; white-space: nowrap; }
     .items-table tr:last-child td { border-bottom: 0; }
+    .items-table td.code { white-space: nowrap; color: #3a4452; }
+    .items-scroll { overflow-x: auto; }   /* на телефоне листается таблица, а не вся страница */
     .items-total { display: flex; justify-content: space-between; padding: 14px 12px 4px; font-size: 15px; }
     .items-total__sum { font-weight: 700; color: #1f3a5f; font-size: 18px; }
 
@@ -208,11 +210,13 @@
       {% if can_edit_items %}
         <p class="items-edit-hint">Количество можно уменьшить или увеличить (не больше, чем есть на складе). 0 — убрать позицию из заказа. Разница сразу возвращается на склад или списывается. Цена остаётся та, по которой заказывал дилер.</p>
       {% endif %}
+      <div class="items-scroll">
       <table class="items-table{% if can_edit_items %} items-table--edit{% endif %}" id="items-table">
         <thead>
           <tr>
             <th>№</th>
             <th>Наименование</th>
+            <th>Код детали</th>
             <th class="qty">Кол-во</th>
             <th>Ед.</th>
             {% if totals.has_vat %}<th class="price">Цена без НДС</th>{% endif %}
@@ -225,6 +229,7 @@
             <tr{% if item.quantity == 0 %} class="is-removed"{% endif %}>
               <td>{{ forloop.counter }}</td>
               <td>{{ item.name }}</td>
+              <td class="code">{{ item.part_number|default:"—" }}</td>
               <td class="qty">
                 {% if can_edit_items %}
                   <div class="qty-edit">
@@ -249,6 +254,7 @@
           {% endfor %}
         </tbody>
       </table>
+      </div>
       <div class="items-total">
         <span>Итого:</span>
         <span class="items-total__sum">{{ totals.amount_formatted }} {{ totals.currency }}</span>
